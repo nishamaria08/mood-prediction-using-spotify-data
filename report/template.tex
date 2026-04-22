@@ -1,0 +1,390 @@
+\documentclass{article}
+
+% if you need to pass options to natbib, use, e.g.:
+% \PassOptionsToPackage{numbers, compress}{natbib}
+% before loading nips_2016
+%
+% to avoid loading the natbib package, add option nonatbib:
+% \usepackage[nonatbib]{nips_2016}
+
+\PassOptionsToPackage{numbers,sort&compress}{natbib}
+\usepackage[final]{nips_2016} % produce camera-ready copy
+
+\usepackage[utf8]{inputenc} % allow utf-8 input
+\usepackage[T1]{fontenc}    % use 8-bit T1 fonts
+\usepackage{hyperref}       % hyperlinks
+\usepackage{url}            % simple URL typesetting
+\usepackage{booktabs}       % professional-quality tables
+\usepackage{amsfonts}       % blackboard math symbols
+\usepackage{nicefrac}       % compact symbols for 1/2, etc.
+\usepackage{microtype}      % microtypography
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{subcaption}
+\usepackage{placeins}
+\usepackage{amsmath}
+\bibliographystyle{unsrt}
+\usepackage{wrapfig}
+
+
+\title{Music Mood Analysis using Spotify's Audio Features}
+
+% The \author macro works with any number of authors. There are two
+% commands used to separate the names and addresses of multiple
+% authors: \And and \AND.
+%
+% Using \And between authors leaves it to LaTeX to determine where to
+% break the lines. Using \AND forces a line break at that point. So,
+% if LaTeX puts 3 of 4 authors names on the first line, and the last
+% on the second line, try using \AND instead of \And before the third
+% author name.
+
+\author{
+    S2794313\\
+  %% examples of more authors
+  \And
+  S2816956\\
+ \And
+  S2837015\\
+  \And
+  S2861549\\
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+This report focuses on classifying songs from Spotify's global dataset into 4 mood categories: Happy, Sad, Calm, and Energetic - using machine learning. The model is then tested on UK Top 100 songs from 2017 to 2024 to use it as a case study and to understand the overall mood distribution of the region. The results are compared against the the UK National Happiness Index to find possible correlations with the public sentiment of the region. The study aims to assess how effectively Spotify’s features can represent musical mood and whether collective music preferences mirror broader societal well being trends. In line with social well being, the report addresses the Recommender System built by the authors to match or elevate a Spotify user's mood.
+\end{abstract}
+
+\section{Introduction}
+
+Music is a powerful form of emotional expression and communication, capable of influencing and reflecting individual and collective mood states. In recent years, the availability of large scale music streaming data has enabled researchers to quantify emotional patterns in listening behaviour. Spotify provides high level audio features such as valence, energy, danceability, and acousticness, which offer valuable insights on the character of songs. Analysing these features at scale provides an opportunity to understand not only individual song moods but also broader cultural or societal trends in collective emotion.  Some studies have examined the relationship between audio features and emotional expression in music using Spotify data. Russell \cite{russell1980circumplex} and Thayer’s\cite{thayer1989biopsychology} work established a four quadrant valence (\textit{happiness})–energy (\textit{arousal}) structure which is widely used in music-emotion research. Dalida et al. (2022)  \cite{dalida2022music} have used logistic regression to classify 1,500 Spotify tracks into four mood categories - happy, sad, calm, and energetic using twelve audio features, identifying energy, valence, acousticness, instrumentalness, and speechiness as the strongest predictors of mood. Benetos et al. (2022) \cite{benetos2022measuring} aggregated Spotify streaming features such as valence and energy across countries and found significant correlations between average music mood and national life satisfaction, suggesting that streaming behavior can reflect collective emotional well being.  
+\par Ultimately, by linking these emotional characteristics to chart performance across UK data, we hope to shed light on how people's musical mood preferences change over time and whether specific emotional tones tend to resonate more broadly. We also introduce a recommendation system that suggests songs that match or elevate the listener’s current emotional state. Understanding the emotional characteristics of popular music provides Spotify with valuable insights into how listener moods influence streaming behaviour. By classifying songs into mood categories and examining which emotions dominate chart rankings over time, Spotify can improve playlist curation, recommendation strategies, and promotional efforts to align with changing audience preferences. This is particularly important in competitive markets like the UK, where regional mood trends can reveal cultural shifts and help optimize content engagement, leading to improved user satisfaction and retention. The recommender enhances the practical value of our analysis by translating mood patterns to provide a more personalised listening that can improve the user experience.
+\section{Data Preprocessing}
+
+For this project, we worked with two datasets. The first was the \textbf{Spotify Global weekly Top 200 playlists} dataset, our main training data. The second was the \textbf{UK’s yearly Top 100 songs} dataset, which we collected from the Official Charts website. \cite{officialCharts}. The latter dataset was used to first classify and then, compare these moods with the UK Happiness Index from 2017 to 2024. The Global Dataset has 651,936 rows and 20 columns. Each row represents a single artist’s appearance with a song on the Global Top 200 charts for a given week between 1 Jan 2017 and 29 May 2023. Collaborative tracks appear multiple times, once for each contributing artist. The data gives information for chart metrics (Rank, Date, etc), song identifiers (Title, id, URL), artist info (Names, Nationality, Continent) and audio features (Energy, Loudness, etc). Collaborations appear in multiple rows, one for each artist. The UK Dataset has yearly Top 100 songs for each year between 2017 and 2024. It has the same audio features as the global dataset but has a much smaller size. The yearly structure is important because we plan to compare annual mood trends with the UK Happiness Index for the same period.
+We performed the preprocessing and EDA only on the training set i.e Global Spotify Dataset as UK dataset is used just for case study purpose.
+
+\subsection{Preprocessing steps}
+We performed \textbf{Data Cleaning} steps like checking for missing values and duplicate rows and found none in the raw data, and removed leading/trailing whitespaces from ten text-based columns to ensure consistency. We performed \textbf{Feature Engineering} on the Date column, which was originally stored as an object, so we converted it into a proper datetime format. From Date, we extracted new temporal features: Year, Month, Quarter, and Week. During our inspection of the audio features, we noticed that the Loudness was incorrectly scaled (for example, -1509 instead of -1.509dB). To fix this, we created a corrected feature, Loudness\_dB, by dividing the original Loudness values by 1000, and use this in all further analysis. We also performed \textbf{Outlier Detection} using the IQR (Interquartile Range) method, which identifies outliers by finding points below Q1 - 1.5 × IQR or above Q3 + 1.5 × IQR.
+Instrumentalness (15.28\% outliers) and Speechiness (4.36\%) contained the most outliers, which we decided to keep in the dataset because they represent genuine musical diversity.
+But for Loudness\_dB, we capped extreme values to a practical range of -60 dB to 0 dB.
+\par
+Finally, we \textbf{deduplicated} the dataset to keep unique songs, because our preliminary analysis’ observation was that our data represents weekly chart positions, not unique songs. A single song could appear hundreds of times, and collaborations were listed on separate rows, massively skewing the data toward a few popular hits. Since our model needs to learn from the features of each song, not each chart appearance, our most critical preprocessing step was to deduplicate the dataset by the unique song 'id' column. Since audio features and song metadata stay the same across weeks, we kept only the first occurrence of each song. This filtered the data down to a clean and usable dataset of \textbf{9,161 unique songs}, which served as the foundation for building our mood classifier.
+
+\section{Exploratory Data Analysis (EDA)}
+We carried out EDA at two levels: first using the full dataset (651,936 rows) to understand charting behavior over time and then using the deduplicated dataset (9,161 unique songs) to study audio features and mood patterns.
+
+
+\subsection{Full Dataset Insights}
+From the full dataset, we found that 2020 had the highest number of unique charting songs (2,004). The year 2023 had fewer songs (722) simply because our data is only available until May 2023. Artist nationality information showed that the dataset covers 74 nationalities across 7 continents. Anglo-America contributed the most songs (56\%), followed by Europe (23.9\%) and Latin America (12.9\%). The United States contributed the highest number of songs (5,012), followed by the United Kingdom (1,100).
+ When looking at artist popularity, Bad Bunny appeared the most on the charts overall with 16,624 weekly appearances from 137 unique songs. However, Taylor Swift had the highest number of unique songs on the chart (214), which totaled 6,285 chart appearances.
+
+\subsection{Unique Songs Dataset Insights}
+We also examined the deduplicated dataset of 9,161 songs. We found that 75.3\% of these songs were by solo artists, while 24.7\% were collaborations. We performed further EDA for the audio features. All feature values lie in [0,1] range except loudness (-34,475 to 1,509).
+
+\begin{itemize}
+    \item \textbf{Temporal Trends and Geograpahical Distribution}: Average Energy of songs remained stable over the 6.4-year period, around 0.65. Valence showed a slight upward trend from 2017 to 2023, suggesting that popular songs have become a little more positive over time.When comparing continents, we observed that Latin America had the highest average Valence(happiest music), Africa had the highest Energy(most intense/rhythmic), and Europe had lower Danceability. Asia (influenced by K-pop) showed high Energy and Danceability, while Anglo-America had the most balanced features.
+\end{itemize}
+\begin{itemize}
+    \item \textbf{Audio Feature Distribution}: Our analysis showed that popular charting songs are mostly upbeat. Danceability (mean 0.67) and Energy (mean 0.64) are both clustered at the higher end of their range. Valence, which measures musical positivity, was balanced with a mean of 0.486, indicating an almost equal number of positive and negative mood songs. Instrumentalness had a median of 0.0, showing that the majority of songs contained vocals(Score near 1.0 indicates no vocals, so a median of 0.0 means at least 50\% of all songs are non instrumental). Speechiness was also right-skewed, meaning most songs had very little spoken word content. Acousticness showed that mostly non-acoustic tracks dominate the charts. The Loudness showed that most songs fall in the higher volume (less negative) range, consistent with modern pop production.
+\end{itemize}
+\begin{itemize}
+    \item \textbf{Audio Feature Correlations and Mood Analysis}: We plotted how the audio features relate to each other using a correlation heatmap(Fig ~\ref{fig:correlation_heatmap}) and mapped the songs into a mood quadrant based on Energy and Valence(Fig ~\ref{fig:mood_quadrant}). Energy and Valence were chosen because they are widely used together in Music Emotion Recognition research (Grekow, 2016 \cite{grekow2016music}; Gómez-Cañón et al., 2022\cite{gomezcanon2022trompa}) and follow Russell’s\cite{russell1980circumplex} and Thayer’s\cite{thayer1989biopsychology} emotion models. The valence–energy(arousal) space is split at the midpoint (0.5 on a 0–1 scale), creating four mood groups as shown in ~\ref{fig:mood_quadrant}. Using these midpoints for mood classification is standard in computational music emotion studies (Yang and Chen, 2012).
+\end{itemize}
+\begin{figure}[h]
+    \centering
+    % --- First Image (Left) ---
+    \begin{minipage}[t]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{2_correlation_heatmap}
+        \caption{Correlation Heatmap}
+        \label{fig:correlation_heatmap}
+    \end{minipage}
+    \hfill
+    % --- Second Image (Right) ---
+    \begin{minipage}[t]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{4_mood_quadrant}
+        \caption{Mood Quadrants}
+        \label{fig:mood_quadrant}
+    \end{minipage}
+\end{figure}
+\par
+\textbf{Fig1.} Energy and Loudness have strong correlation(r=0.56) which makes them nearly identical (redundant). Energy and Acousticness have strong negative correlation(-0.53) which makes sense as acoustic tracks tend to be lower energy, and vice-versa. Higher Valence(happiness) is moderately linked to being more danceable(0.33) and energetic(0.37). \textbf{Fig2.} Moods are distributed unevenly, with most songs falling in high energy-valence zones, and least in Calm, just 5.3\%.
+
+\par
+\textbf{Conclusion of EDA:} Our main takeaway from the EDA is that the \textbf{global dataset is imbalanced}. High-energy moods dominate the charts, while sad and calm moods are under represented. This means our classification model will naturally have more examples to learn from in the high-energy quadrants.
+\section{Task 1 - Mood Classification}
+The goal of this task is to use a song's audio features to classify it into one of the following moods - Happy, Sad, Calm or Energetic.
+\subsection{Classification Algorithms}
+We evaluated 3 different Classification Algorithms - Logistic Regression, Random Forest and XGBoost. \\
+\textbf{Logistic regression} is a linear classification model that predicts the probability of an input belonging to different classes using a logistic (sigmoid or softmax) function. As Logistic regression is sensitive to differences in feature scales, we are using StandardScaler to standardize the input features. This scaled training data is used to fit the model to establish the linear relationship between the audio features and model labels.  \cite{hastie2009elements}. 
+
+\textbf{Random Forest} is an ensemble machine learning model that builds multiple decision trees and combines their outputs through majority voting, allowing it to capture complex, non-linear patterns and produce robust, high accuracy classifications. Unlike Logistic regression, this model does not require feature scaling, so we have directly used the raw training data. The model is trained by constructing multiple decision trees on bootstrapped subsets of the data, allowing it to learn non-linear relationships and feature interactions that contribute to mood classification. \cite{breiman2001random}.  
+
+\textbf{XGBoost} is an optimized and a more efficient implementation of the Gradient Boosting algorithm. It is an additive ensemble machine learning model that sequentially builds a series of weak prediction models, typically decision trees, where each new tree is trained to correct the errors (residuals) made by the previously built ensemble of trees. It incorporates advanced techniques like second order Taylor expansion of the loss function, and L1 (Lasso) and L2 (Ridge) regularization to prevent overfitting and improve generalization. This combination of sequential error correction and strong regularization enables XGBoost to effectively capture complex, non-linear relationships.\cite{chen2016xgboost}.
+
+\subsection{Methods}
+Our EDA has shown that the class distribution is unbalanced, with 'Calm' and 'Sad' containing substantially fewer songs than others. To address this, we use \textbf{SMOTE} (Synthetic Minority Oversampling Technique), which generates synthetic minority samples instead of duplicating them. For a minority sample $\mathbf{x}\in\mathbb{R}^d$, SMOTE selects a neighbor $\mathbf{x}_{\text{nn}}$ from its $k$ nearest neighbors and creates a synthetic point 
+$\mathbf{x}_{\text{new}}=\mathbf{x}+\lambda(\mathbf{x}_{\text{nn}}-\mathbf{x}),\;\lambda\sim\mathcal{U}(0,1).$ Thus, the synthetic point $\mathbf{x}_{\text{new}}$ lies at a random position in feature space between the original minority example and one of its nearest neighbors\cite{chawla2002smote}. Repeating this process allows SMOTE to expand the minority class distribution in a controlled manner.
+%Our EDA has shown us that the class distribution of Data is quite unbalanced. Some mood categories contain substantially fewer songs than other categories. To address this class imbalance on the data, we have decided to use \textbf{SMOTE} (Synthetic Minority Oversampling Technique).It works by duplicating examples from the minority class in the training dataset prior to fitting a model. Mathematically, for a minority sample $\mathbf{x}\in\mathbb{R}^d$, SMOTE selects a random neighbour $\mathbf{x}_{\text{nn}}$ from its $k$ nearest neighbours and generates a synthetic point $\mathbf{x}_{\text{new}}=\mathbf{x}+\lambda(\mathbf{x}_{\text{nn}}-\mathbf{x}), \;\lambda\sim\mathcal{U}(0,1).$ Thus, the synthetic point $\mathbf{x}_{\text{new}}$ lies at a random position in feature space between the original minority example and one of its nearest neighbors. Repeating this process allows SMOTE to expand the minority class distribution in a controlled, feature‐space–aware manner. First, a random example from the minority class is first chosen. Then k of the nearest neighbors for that example are found. A randomly selected neighbor is chosen and a synthetic example is created at a randomly selected point between the two examples in feature space \cite{chawla2002smote}.
+
+We generated weak labels using the Russell–Thayer valence–arousal framework, which assigns moods based on a song’s valence and energy values. To identify the most effective classifier, we trained and evaluated the 3 models using a 80:20 train-test split and 5-fold cross validation on the train set. Logistic regression was trained on scaled inputs, while the other models trained on the raw features. We used label encoding for XGBoost since it is required for multi-class training, and it was reversed for evaluation. Performance was evaluated on the test set using the accuracy, precision, recall, AUC and F1 scores. Among the three models, we chose Random Forest and SMOTE was applied to the training set and retrained the Random Forest classifier on this data. For our analysis of the UK data set, we used the same model and successfully classified the UK’s yearly Top 100 songs (2107 - 2024) into different moods.
+
+\subsection{Results}
+
+% \begin{table}[h!]
+% \centering
+% \begin{tabular}{lcccc}
+% \toprule
+% \textbf{Model} & \textbf{Accuracy} & \textbf{Macro Precision} & \textbf{Macro Recall} & \textbf{Macro F1} \\
+% \midrule
+% Random Forest & 0.633 & 0.63 & 0.56 & 0.58 \\
+% Logistic Regression & 0.541 & 0.51 & 0.43 & 0.44 \\
+% XGBoost & 0.600 & 0.60 & 0.52 & 0.54 \\
+% \bottomrule
+% \end{tabular}
+
+% \vspace{0.5em} % spacing before caption
+% \caption{Performance comparison of the three mood classification models.}
+% \end{table}
+
+
+The results of the model comparison using the 80:20 train–test split and 5-fold cross validation are summarised in Table 1. Random Forest achieved the highest performance across all metrics. It obtained an accuracy of 0.633, with macro precision 0.63, macro AUC of 0.844, macro recall of 0.56 and macro F1 0.58, indicating stronger class level consistency compared to the other two approaches. XGBoost performed moderately well, achieving an accuracy of 0.600 and macro-F1 of 0.54, while Logistic Regression showed the weakest performance. Based on these results, Random Forest was selected as the primary classifier for training with SMOTE and further evaluation. 
+The balanced model achieved an accuracy of 0.604 and a macro-F1 of 0.558. Although this represents a slight decrease in overall accuracy compared to the non SMOTE model, macro-F1 and recall improved for the minority classes, particularly “Calm” and “Sad”. The recall for “Calm” doubled, reflecting improved sensitivity to the rare classes.
+Despite the drop in accuracy, the SMOTE enhanced model provides a more general classifier by reducing majority class bias.
+% \begin{figure}[h]
+%     \centering
+%     \includegraphics[height=0.15\textheight, width=0.8\textwidth]
+%     {model_comparison_metrics.png}
+%     \caption{Comparison of Logistic Regression, Random Forest, and XGBoost across Macro F1, Macro Precision, Macro Recall, and Macro AUC.}
+%     \label{fig:model_comparison_metrics}
+% \end{figure}
+% \subsection{Discussion}
+% \begin{figure}[h]
+%     \centering
+%     \includegraphics[height=0.15\textheight, width=0.8\textwidth]{UK_Popularity_Weighted_Mood_Trends.png}
+%     \caption{Popularity-weighted mood trends of the UK's Top 100 songs each year from 2017 to 2024.}
+%     \label{fig:UK_Popularity_Weighted_Mood_Trends}
+% \end{figure}
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[height=0.19\textheight]
+    {model_comparison_metrics_edit.png}
+    \caption{Comparison of Logistic Regression, Random Forest, and XGBoost across Macro F1, Macro Precision, Macro Recall, and Macro AUC.}
+    \label{fig:model_comparison_metrics}
+\end{figure}
+\subsection{Discussion}
+\begin{figure}[h]
+    \centering
+    \includegraphics[height=0.19\textheight]{UK_Popularity_Weighted_Mood_Trends.png}
+    \caption{Popularity weighted mood trends of the UK's Top 100 songs each year from 2017 to 2024.}
+    \label{fig:UK_Popularity_Weighted_Mood_Trends}
+\end{figure}
+The above visualization reveals clear seasonal variations across the eight year period. The proportion of Happy classified songs remains consistently high, with noticeable peaks in 2021 and 2024. This aligns with the UK happiness index, which was between 7.3 to 7.5.\cite{greig2025happiness} In contrast, Energetic classified songs show a sharp decline in 2020, followed by a gradual increase to 2023 and a slight drop again in 2024. This pattern aligns with changes in the overall happiness index in the UK, which steadily increased from 2017 to 2019 before falling in 2020 and 2021, which might've happened due to the COVID-19 pandemic.  \cite{greig2025happiness} Since lockdown limited social activities such as parties and clubbing, it makes sense that energetic songs saw a notable drop during this period. Meanwhile, the Calm and Sad categories follow similar patterns, both increasing gradually from 2018 to 2020, after which their trends begin to differ. 
+
+
+\section{Task 2 - Recommender System}
+After training the model to classify the mood of a song, we wanted to add song recommendations that matched or enhanced a user's mood. Lata (2022) \cite{lata2022clustering} created Content Based recommender systems that suggested songs to the user based on the current mood of their song to either match or elevate it. We decided to take it a step further by layering the recommender system with Collaborative Context and therefore, introducing an Artist weight filter that prioritizes the songs based on the same or collaborating artists.
+\subsection{Methods and Evaluation Metrics}
+
+To evaluate the recommender system, we looked at several metrics. This includes cosine similarity and artist match. Cosine similarity measures how acoustically similar two songs are by comparing their feature vectors (Danceability, Loudness, Acousticness, etc.) on a scale from 0 to 1, where higher values mean the songs sound more alike. The Artist Match is a binary score (0 or 1) that indicates whether the recommended song shares the same artist or features a collaborating artist with the input song. These two metrics combine into the Hybrid Score using a 70-30 weighting (70\% similarity, 30\% artist match). For mood elevation specifically, we calculated the Similarity Drop to measure how much acoustic similarity we sacrifice when transitioning from matching to elevating moods—a negative drop means the system is making a bigger emotional shift, while a positive "drop" means the elevated songs are surprisingly still very similar to the input.  
+
+Once the mood is classified, the Target Mood is selected which is to ‘Match’ or ‘Elevate’ the mood of the listener. The systems then ranks potential song recommendations using a Hybrid Score. This method ensures that the final suggested songs are both musically comparable and contextually relevant by giving preference to tracks from the current or collaborating artist.  
+
+\subsection{Results with Examples}
+Testing the system with three different songs revealed interesting patterns in how the hybrid scoring works in practice. For "The Night We Met" by Lord Huron, the system achieved high acoustic similarity (0.991 with the top match) but had zero artist matches since Lord Huron had no other songs in the dataset, resulting in a hybrid score of 0.694 In contrast, "Silent Night" by Michael Bublé showed the ideal scenario where both high similarity (0.997) and artist matches (1.0) combined for an excellent hybrid score of 0.998, with 2 same artist recommendations followed by diverse alternatives. The most interesting case was "exile" by Taylor Swift, where the strong artist presence in the dataset led to 6 out of 10 recommendations featuring Taylor Swift collaborations, achieving high hybrid scores (0.988) but potentially sacrificing discovery for familiarity. When comparing mood elevation performance, "The Night We Met" showed a 13.8\% similarity drop when transitioning to Happy songs (suggesting bigger acoustic leaps were needed without artist continuity), while "exile" actually showed an 11.1\% similarity increase, indicating that Taylor Swift's catalog contains Happy songs that are acoustically very similar to her Sad ones, making for smoother mood transitions.
+
+\par It is important to note that the model classifies songs solely on acoustic features and not lyrics. The song 'Silent Night' is an accurate example of this limitation. Another limitation is that the input of the current song has to be an exact match of the title such as 'exile (feat. Bon Iver); this shows that the model is also case sensitive. 
+
+\section{Conclusion}
+
+This report successfully classifies Spotify's songs into distinct mood categories, achieving 60.4\% accuracy with Random Forest and SMOTE. The classifier's ability to identify mood patterns in the UK Top 100 charts revealed meaningful correlations with the UK Happiness Index, particularly the decline in energetic music during the 2020 pandemic lockdowns and the subsequent recovery in happy classified songs through 2024. The hybrid recommender system extends this work by balancing acoustic similarity with artist familiarity, providing personalized mood matching and mood elevation recommendations. Future work could conduct user studies to validate whether mood assignment recommendations genuinely improve listener well being.
+
+
+\section*{Citations and References}
+
+\bibliography{refs.bib}
+\bibliographystyle{plain}
+\newpage
+\section*{Appendices}
+\renewcommand{\thesubsection}{\Alph{subsection}}
+\setcounter{subsection}{0}
+
+\subsection{Distribution of Audio Features}
+A visualising the distributions of Spotify audio features such as danceability, energy, valence, loudness, and others using histograms, Each subplot marks the mean and median to highlight overall trends and skewness in the dataset.
+\begin{figure}[!htb]
+    \centering
+    \includegraphics[width=0.8\textwidth]{Distribution_Audio_Files.png}
+    \caption{Distribution of Audio Features}
+    \label{fig:Distribution of Audio Features}
+\end{figure}
+\FloatBarrier  % Prevents figures from floating past this point
+\subsection{Average Happiness in the UK 2011-24}
+\begin{figure}[!htb]
+    \centering
+    \includegraphics[width=0.6\textwidth]
+    {Average Happiness in the UK 2011-24.png}
+    \caption{Average Happiness in the UK 2011-24}
+    \label{fig:Average Happiness in the UK 2011-24}
+\end{figure}
+The happiness index of the UK has fluctuated between 7.3 and 7.6 (out of 10) since 2011. As Figure 6 shows above, happiness steadily rose from 2011 to 2019, before declining in 2020/21, largely as a result of the COVID-19 pandemic.
+\FloatBarrier
+\subsection{Global data test output}
+This output demonstrates how the trained mood classification model performs on unseen global songs. For each track, the system prints the song title, artist, and the predicted mood label based solely on its audio features.
+\begin{figure}[!htb]
+    \centering
+    \includegraphics[width=1.2\textwidth]
+    {output_example_global.jpg}
+    \caption{Sample output of the test data}
+    \label{figglobal output}
+\end{figure}
+\FloatBarrier
+
+\FloatBarrier
+\subsection{UK data test output}
+This output demonstrates how the trained mood classification model performs on Top 10 songs from the UK data set. For each track, the system prints the track name and the predicted mood label based solely on its audio features.
+\begin{figure}[h]
+    \centering
+    \includegraphics[height=0.2\textheight, width=0.95\textwidth]
+    {Mood_Top10_UK.png}
+    \caption{Sample output of the UK data}
+    \label{UK data test output}
+\end{figure}
+\FloatBarrier
+
+
+\subsection{ROC Curve for Random Forest}
+\begin{figure}[!htb]
+    \centering
+    \includegraphics[width=0.5\textwidth]
+    {ROC Curves.png}
+    \caption{ROC Curve for Random Forest}
+    \label{fig:roc curve}
+\end{figure}
+\FloatBarrier
+
+
+The ROC curve shows the classification performance of the Random Forest model across the four mood categories. The area under each curve (AUC) quantifies how well the model distinguishes each class, with higher values indicating better separability. The model performs strongest for Sad (AUC = 0.91) and Calm (AUC = 0.87), while Happy (AUC = 0.79) and Energetic (AUC = 0.78) also achieve reasonably good performance. 
+
+\newpage
+\subsection{Recommender Systems Output}
+\begin{table}[h!]
+\centering
+\caption{Top Recommendations for 'exile (feat. Bon Iver)' by Taylor Swift}
+\label{tab:exile_recommendations}
+\begin{tabular}{|c|l|l|c|c|}
+\hline
+\textbf{Rank} & \textbf{Title} & \textbf{Artists} & \textbf{Similarity} & \textbf{Hybrid Score} \\ \hline
+\multicolumn{5}{|l|}{\textbf{Mood Matching (Sad → Sad)}} \\ \hline
+1 & tolerate it & Taylor Swift & 0.983 & 0.988 \\ \hline
+2 & The Alcott (feat. Taylor Swift) & The National & 0.972 & 0.980 \\ \hline
+3 & evermore (feat. Bon Iver) & Taylor Swift & 0.953 & 0.967 \\ \hline
+4 & The Joker And The Queen & Ed Sheeran, Taylor Swift & 0.880 & 0.916 \\ \hline
+5 & Snow On The Beach & Taylor Swift, Lana Del Rey & 0.695 & 0.786 \\ \hline
+\multicolumn{5}{|l|}{\textbf{Mood Elevation (Sad → Happy)}} \\ \hline
+1 & Would've, Could've, Should've & Taylor Swift & 0.969 & 0.978 \\ \hline
+2 & It's the Most Wonderful Time & Andy Williams & 0.996 & 0.697 \\ \hline
+3 & Jail & Kanye West & 0.991 & 0.694 \\ \hline
+4 & Feliz navidad & José Feliciano & 0.989 & 0.692 \\ \hline
+5 & Fast Car & Jon Blue, Dakota & 0.986 & 0.690 \\ \hline
+\end{tabular}
+\end{table}
+
+\begin{table}[h!]
+\centering
+\caption{Mood Matching and Elevation Recommendations for 'The Night We Met' by Lord Huron}
+\label{tab:nightwemet_recommendations}
+\begin{tabular}{|c|l|l|c|c|c|c|}
+\hline
+\textbf{Rank} & \textbf{Title} & \textbf{Artists} & \textbf{Mood} & \textbf{Sim.} & \textbf{Artist} & \textbf{Hybrid} \\
+ & & & & & \textbf{Match} & \textbf{Score} \\ \hline
+\multicolumn{7}{|l|}{\textbf{Mood Matching (Sad → Sad)}} \\ \hline
+1 & BIENVENIDA AL PARAÍSO & Mora & Sad & 0.991 & 0.0 & 0.694 \\ \hline
+2 & A Violent Noise & The xx & Sad & 0.989 & 0.0 & 0.692 \\ \hline
+3 & gold rush & Taylor Swift & Sad & 0.964 & 0.0 & 0.674 \\ \hline
+4 & Something In The Way & Nirvana & Sad & 0.961 & 0.0 & 0.673 \\ \hline
+5 & Pope Is a Rockstar & SALES & Sad & 0.961 & 0.0 & 0.672 \\ \hline
+\multicolumn{7}{|l|}{\textbf{Mood Elevation (Sad → Happy)}} \\ \hline
+1 & long story short & Taylor Swift & Happy & 0.989 & 0.0 & 0.693 \\ \hline
+2 & Loser & Charlie Puth & Happy & 0.898 & 0.0 & 0.628 \\ \hline
+3 & Pain = BESTFRIEND & XXXTENTACION & Happy & 0.892 & 0.0 & 0.624 \\ \hline
+4 & The World's First Ever... & Arctic Monkeys & Happy & 0.785 & 0.0 & 0.550 \\ \hline
+5 & Wild Blue & John Mayer & Happy & 0.776 & 0.0 & 0.543 \\ \hline
+\end{tabular}
+\end{table}
+
+\begin{table}[h!]
+\centering
+\caption{Mood Matching and Elevation Recommendations for 'Silent Night' by Michael Bublé}
+\label{tab:silentnight_recommendations}
+\begin{tabular}{|c|l|l|c|c|c|c|}
+\hline
+\textbf{Rank} & \textbf{Title} & \textbf{Artists} & \textbf{Mood} & \textbf{Sim.} & \textbf{Artist} & \textbf{Hybrid} \\
+ & & & & & \textbf{Match} & \textbf{Score} \\ \hline
+\multicolumn{7}{|l|}{\textbf{Mood Matching (Sad → Sad)}} \\ \hline
+1 & I'll Be Home for Christmas & Michael Bublé & Sad & 0.997 & 1.0 & 0.998 \\ \hline
+2 & It's Beginning to Look... & Michael Bublé & Sad & 0.989 & 1.0 & 0.993 \\ \hline
+3 & Have Yourself A Merry... & Frank Sinatra & Sad & 0.996 & 0.0 & 0.697 \\ \hline
+4 & Chemtrails Over The... & Lana Del Rey & Sad & 0.996 & 0.0 & 0.697 \\ \hline
+5 & The First Noel & Frank Sinatra & Sad & 0.996 & 0.0 & 0.697 \\ \hline
+\multicolumn{7}{|l|}{\textbf{Mood Elevation (Sad → Happy)}} \\ \hline
+1 & White Christmas & Michael Bublé & Happy & 0.807 & 1.0 & 0.865 \\ \hline
+2 & Cuddle Up, Cozy Down... & Dolly Parton, M. Bublé & Happy & 0.733 & 1.0 & 0.813 \\ \hline
+3 & Let It Snow! & Michael Bublé & Happy & 0.708 & 1.0 & 0.795 \\ \hline
+4 & It's the Most Wonderful... & Andy Williams & Happy & 0.985 & 0.0 & 0.690 \\ \hline
+5 & Twist And Shout & The Beatles & Happy & 0.977 & 0.0 & 0.684 \\ \hline
+\end{tabular}
+\end{table}
+
+\FloatBarrier  % Requires \usepackage{placeins} in preamble
+
+\section*{Student Contributions}
+\setlength{\tabcolsep}{12pt} % horizontal cell padding
+\renewcommand{\arraystretch}{1.4} % vertical cell padding
+
+\begin{table}[H]
+\centering
+
+\begin{tabular}{|l|p{11cm}|}
+\hline
+\textbf{Members} & \textbf{Work Done} \\ \hline
+S2861549 & Data preprocessing, cleaning, and exploratory data analysis (EDA). \\ \hline
+S2816956 & Model development using classification techniques and performance comparison across multiple models. \\ \hline
+S2837015 & Collection, preprocessing and analysis of the UK dataset and investigation of correlations between UK song moods and the UK Happiness Index. \\ \hline
+S2794313 & Design and implementation of the recommender system, along with background research and significance analysis. \\ \hline
+\end{tabular}
+\vspace{0.3cm} % space between table and caption
+
+\label{tab:team_contributions}
+\end{table}
+
+\section*{Generative AI}
+We have used generative AI to better understand some concepts and for finding sources that provide UK Happiness Index Dataset.
+% \begin{table}[h!]
+% \centering
+% \caption{Use of AI}
+% \begin{tabular}{|l|p{11cm}|}
+% \hline
+% \textbf{AI Used} & \textbf{Tasks} \\ \hline
+% Claude & Bug fixing for the code \\ \hline
+% - & -. \\ \hline
+
+% \end{tabular}
+% \vspace{0.3cm} % space between table and caption
+% \label{tab:team_contributions}
+% \end{table}
+
+\end{document}
+
+
+
+
+%%% Local Variables:
+%%% mode: latex
+%%% TeX-master: t
+%%% End:
